@@ -1,10 +1,10 @@
 # Local Stream Clips
 
-Локальная фабрика вертикальных нарезок для Windows. Отслеживает эфиры, распознаёт речь, отбирает моменты, монтирует видео с субтитрами и сохраняет готовые файлы. Может учитывать чат Twitch. Для обычной работы облачный ИИ не нужен.
+Local Windows toolkit for turning live streams and recordings into vertical highlights. It transcribes speech, selects moments, adds subtitles, and saves finished clips. Twitch chat can help identify moments worth clipping. AI inference runs locally.
 
-## Установка
+## Installation
 
-Понадобятся Windows, Python 3.12 или новее, FFmpeg и FFprobe в PATH, а также место для моделей и записей.
+You need Windows, Python 3.12 or newer, FFmpeg and FFprobe on your PATH, and disk space for models and recordings.
 
 ```powershell
 py -3 -m venv .venv
@@ -14,11 +14,11 @@ python setup_factory.py
 python setup_factory.py --quality
 ```
 
-Для визуального отбора укажи свои файлы GGUF мультимодальной модели и её проектора в `vision_model` и `vision_projector`. Скрипты подготовки не скачивают эти два файла. Для пробного локального запуска без визуальной модели задай `"vision_model": ""` в `factory.local.json`. При этом защиту автопубликации, требующую визуальную проверку, можно оставить включённой.
+For visual analysis, point `vision_model` and `vision_projector` to the GGUF files for a compatible multimodal model and its projector. Obtain those two files separately. For a local trial without visual analysis, set `"vision_model": ""` in `factory.local.json`. Keep the visual verification requirement enabled if you intend to use automatic posting.
 
-## Источники и запуск
+## Stream sources and recording
 
-Создай рядом с `factory.json` файл `factory.local.json`. В нём можно переопределить только нужные поля. Пример с условным именем канала:
+Create `factory.local.json` alongside `factory.json` and set the fields you want to override. Replace `examplechannel` with the channel you want to monitor.
 
 ```json
 {
@@ -38,15 +38,17 @@ python live_watcher.py status
 python live_watcher.py watch
 ```
 
-Для записи отдельного фрагмента архива укажи URL разрешённой к обработке записи в `python clip_factory.py run --url URL`. Готовые клипы сохраняются в `outputs/`. Для запуска через планировщик Windows вызови `.\install_live_task.ps1 -DeferStart`, затем открой панель через `Локалка.vbs`. Панель управляет зарегистрированной задачей.
+To process a recording, pass its URL to `python clip_factory.py run --url URL`. Finished clips are saved in `outputs/`. For background operation, register the Windows scheduled task with `.\install_live_task.ps1 -DeferStart`, then open the control panel with `Локалка.vbs`.
 
-## Публикация и данные
+## TikTok publishing and local data
 
-Автопубликация выключена по умолчанию. Для предварительной проверки нужен установленный Chromium от Playwright (`python -m playwright install chromium`). Вход делается вручную командой `python tiktok_bot.py login`. Чтобы включить автопубликацию, скопируй `config.json` в `config.local.json`, укажи свой `target_account`, настрой проверенные селекторы своего TikTok Studio и явно включи `publishing_enabled` в `factory.local.json`. Проверь подпись и доступ к нужному аккаунту в режиме `review` перед переходом на автоматический режим.
+Automatic publishing is off by default. To review an upload, install Chromium with `python -m playwright install chromium` and sign in manually with `python tiktok_bot.py login`.
 
-Для публикации по умолчанию используется отдельный профиль Playwright. Пароль вводится только в форме входа TikTok. Файлы сессий, рабочая очередь, журналы, ролики и локальные настройки остаются на устройстве. При неопределённом результате отправки проверь публикацию в Studio и подтверди результат через `python tiktok_bot.py status` и `resolve`. Обрабатывай записи и публикуй материал, на использование которого у тебя есть разрешение.
+To enable automatic posting, copy `config.json` to `config.local.json`, set `target_account` to your TikTok username, and configure the selectors for your TikTok Studio page. Use `python tiktok_bot.py review` to check the caption and verify that you are signed in to the intended account. Then set `publishing_enabled` to `true` in `factory.local.json`.
 
-## Тесты
+The uploader uses a separate Playwright browser profile by default. Enter your password directly on TikTok's sign-in page. Browser sessions, queue state, logs, videos, and local settings are excluded from Git. If TikTok Studio fails to confirm a submission, check whether the clip appeared there before using `python tiktok_bot.py status` and `resolve` to update its queue status. Process and publish footage you have permission to use.
+
+## Tests
 
 ```powershell
 python -m unittest discover -s tests -q
