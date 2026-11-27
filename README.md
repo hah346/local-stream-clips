@@ -1,6 +1,6 @@
 # Local Stream Clips
 
-Local Windows toolkit for turning live streams and recordings into vertical highlights. It transcribes speech, selects moments, adds subtitles, and saves finished clips. Twitch chat can help identify moments worth clipping. AI inference runs locally.
+Local Windows toolkit for turning live streams and recordings into vertical highlights. It transcribes speech, selects moments, adds subtitles, and saves finished clips. Twitch chat can help identify moments worth clipping. AI inference runs locally. The bundled speech-recognition settings target Russian audio. Clip titles and descriptions are requested in English, and subtitles preserve the original speech.
 
 ## Installation
 
@@ -38,7 +38,7 @@ python live_watcher.py status
 python live_watcher.py watch
 ```
 
-To process a recording, pass its URL to `python clip_factory.py run --url URL`. Finished clips are saved in `outputs/`. For background operation, register the Windows scheduled task with `.\install_live_task.ps1 -DeferStart`, then open the control panel with `Локалка.vbs`.
+To process a recording, pass its URL to `python clip_factory.py run --url URL`. Finished clips are saved in `outputs/`. For background operation, register the Windows scheduled task with `.\install_live_task.ps1 -DeferStart`, then open the control panel with `Local Stream Clips.vbs`.
 
 ## TikTok publishing and local data
 

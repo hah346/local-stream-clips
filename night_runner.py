@@ -21,10 +21,10 @@ def main():
     cfg = config()
     now = datetime.now(timezone(timedelta(hours=3)))
     if not in_window(now, cfg["night_start"], cfg["night_end"]):
-        logging.info("Вне ночного окна; запуск пропущен")
+        logging.info("Skipped because the current time is outside the overnight window")
         return 0
     if active_games(cfg):
-        logging.info("Запущена игра; следующий запуск попробует позже")
+        logging.info("A game is running. Processing will retry on the next run")
         return 0
     # One generation run per Moscow day. If it fails, the next trigger retries saved work.
     stamp = STATE/"last_factory_day.txt"

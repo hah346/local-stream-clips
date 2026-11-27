@@ -7,7 +7,7 @@
   "require_live_vision": true,
   "min_stream_render_version": 7,
   "hashtags": [
-    "нарезки"
+    "highlights"
   ],
   "max_hashtags": 6,
   "upload_url": "https://www.tiktok.com/tiktokstudio/upload",

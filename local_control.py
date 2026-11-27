@@ -22,9 +22,9 @@ def powershell(script):
                                 cwd=ROOT,capture_output=True,encoding='utf-8',errors='replace',
                                 timeout=35,creationflags=NO_WINDOW)
     except subprocess.TimeoutExpired as error:
-        raise RuntimeError('Windows не ответила вовремя. Проверь статус и повтори команду.') from error
+        raise RuntimeError('Windows timed out. Check the status and try again.') from error
     if result.returncode:
-        raise RuntimeError('Windows не выполнила команду. Проверь, доступна ли фоновая задача.')
+        raise RuntimeError('Windows could not run the command. Check that the scheduled task exists.')
     return result.stdout.strip()
 
 
@@ -73,7 +73,7 @@ if ($task.State -ne 'Running') {{ Start-ScheduledTask -TaskName '{TASK}' -TaskPa
         current = status()
         if current[0]=='running':
             return current
-    raise RuntimeError('Задача не перешла в состояние «Работает». Проверь журнал локалки.')
+    raise RuntimeError('The scheduled task did not start. Check the logs.')
 
 
 def turn_off():
@@ -110,7 +110,7 @@ foreach ($worker in $workers) {{
 """)
     current = status()
     if current[0]!='disabled':
-        raise RuntimeError('Windows не подтвердила остановку фоновой задачи.')
+        raise RuntimeError('Windows did not confirm that the scheduled task stopped.')
     return current
 
 

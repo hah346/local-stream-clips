@@ -75,7 +75,7 @@ def dark_title_bar(window):
 class Panel:
     def __init__(self, window):
         self.window = window
-        window.title('Локалка · Нарезки')
+        window.title('Local Stream Clips')
         icon = ROOT / 'panel_assets' / 'panel.ico'
         if icon.is_file():
             window.iconbitmap(str(icon))
@@ -106,15 +106,15 @@ class Panel:
         self.buttons = {}
         self.hovered = self.focused = self.pressed = None
 
-        self.label(480, 150, 'Локалка', 37, bold=True, family=self.title_font)
-        self.label(480, 193, 'Запись эфира, нарезки и TikTok', 15, MUTED)
+        self.label(480, 150, 'Local Stream Clips', 37, bold=True, family=self.title_font)
+        self.label(480, 193, 'Stream capture, highlights, and TikTok', 15, MUTED)
         self.canvas.create_line(275, 222, 685, 222, fill='#89647e')
         self.dot = self.canvas.create_oval(277, 251, 287, 261, fill=PINK, outline='')
         self.state_label = self.label(302, 256, '', 19, bold=True, anchor='w')
         self.publish_label = self.label(302, 283, '', 13, MUTED, anchor='w')
 
-        self.add_button('on', 'Включить', (274, 314, 474, 369), control.turn_on, (76, 46, 59, .30))
-        self.add_button('off', 'Выключить', (486, 314, 686, 369), control.turn_off, (52, 29, 59, .34))
+        self.add_button('on', 'Start', (274, 314, 474, 369), control.turn_on, (76, 46, 59, .30))
+        self.add_button('off', 'Stop', (486, 314, 686, 369), control.turn_off, (52, 29, 59, .34))
         self.add_button('publish', '', (274, 381, 686, 436), self.toggle_publication, (50, 34, 66, .32))
         self.note = self.label(480, 459, '', 11, MUTED, width=405)
 
@@ -241,7 +241,7 @@ class Panel:
             try:
                 self.results.put((interactive,operation(),None))
             except Exception as error:
-                text=str(error) if isinstance(error,RuntimeError) else 'Не удалось обновить статус. Повтори попытку.'
+                text=str(error) if isinstance(error,RuntimeError) else 'Could not refresh the status. Try again.'
                 self.results.put((interactive,None,text))
         threading.Thread(target=work,daemon=True).start()
 
@@ -249,7 +249,7 @@ class Panel:
         if self.busy:
             return
         self.busy=True
-        self.canvas.itemconfigure(self.note,text='Выполняю…')
+        self.canvas.itemconfigure(self.note,text='Working…')
         self.display()
         self.dispatch(operation,True)
 
@@ -284,21 +284,21 @@ class Panel:
 
     def display(self):
         state, publication, blocked = self.current
-        title = {'running': 'Локалка работает', 'disabled': 'Локалка выключена',
-                 'ready': 'Локалка ждёт запуска', 'unknown': 'Проверяю состояние'}.get(state, 'Статус недоступен')
+        title = {'running': 'Clip factory is running', 'disabled': 'Clip factory is off',
+                 'ready': 'Clip factory is ready', 'unknown': 'Checking status'}.get(state, 'Status unavailable')
         self.canvas.itemconfigure(self.state_label, text=title)
         self.canvas.itemconfigure(self.dot, fill=MINT if state == 'running' else PINK)
         if state == 'unknown':
             label = ''
         elif state == 'disabled':
-            label = 'Автозапуск в Windows отключён'
+            label = 'Windows auto-start is disabled'
         elif blocked:
-            label = 'Выгрузка ждёт проверки последнего ролика'
+            label = 'Verify the last post in TikTok Studio'
         else:
-            label = 'Автопубликация включена' if publication else 'Автопубликация на паузе'
+            label = 'Auto-posting is on' if publication else 'Auto-posting is paused'
         self.canvas.itemconfigure(self.publish_label, text=label)
         publish = self.buttons['publish']
-        self.canvas.itemconfigure(publish['text'], text='Пауза публикаций' if publication else 'Включить публикации')
+        self.canvas.itemconfigure(publish['text'], text='Pause auto-posting' if publication else 'Resume auto-posting')
         text_left, _, _, _ = self.canvas.bbox(publish['text'])
         _, icon_y = self.canvas.coords(publish['icon'])
         self.canvas.coords(publish['icon'], text_left - 14, icon_y)

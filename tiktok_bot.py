@@ -36,11 +36,11 @@ def metadata(path, config):
             tags = list(dict.fromkeys(re.sub(r"\W", "", str(t).lstrip("#")) for t in info.get("hashtags", [])))
             caption = str(info["caption"])[:1800]
             if info.get("ai_generated"):
-                caption += "\nСоздано с помощью ИИ."
+                caption += "\nCreated using AI."
             return caption + "\n" + " ".join("#"+t for t in tags[:config["max_hashtags"]] if t)
     sidecar = path.with_suffix(".txt")
     text = sidecar.read_text(encoding="utf-8-sig").strip() if sidecar.exists() else re.sub(r"[_-]+", " ", path.stem).strip()
-    text = text or "Видео, созданное с помощью ИИ"
+    text = text or "AI-generated video"
     explicit = re.findall(r"#(\w+)", text, flags=re.UNICODE)
     description = re.sub(r"#\w+", "", text).strip()
     tags = list(explicit)
@@ -58,7 +58,7 @@ def metadata(path, config):
             cleaned.append(tag)
     hashtags = ["#" + tag for tag in cleaned[:config["max_hashtags"]]]
     # Keep an explicit disclosure in addition to the platform's own AI label.
-    description = description[:1500] + "\nСоздано с помощью ИИ."
+    description = description[:1500] + "\nCreated using AI."
     return description + "\n" + " ".join(hashtags)
 
 
@@ -144,7 +144,7 @@ def single_instance():
         try:
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
         except OSError:
-            raise RuntimeError("Другой экземпляр скрипта уже работает.") from None
+            raise RuntimeError("Another uploader instance is already running.") from None
         try:
             yield
         finally:
@@ -162,7 +162,7 @@ def chrome_executable():
     for candidate in candidates:
         if candidate.is_file():
             return candidate
-    raise RuntimeError("Установленный Google Chrome не найден.")
+    raise RuntimeError("Google Chrome was not found.")
 
 
 def config_path():
@@ -196,14 +196,14 @@ def browser(playwright, config):
             deadline = time.monotonic() + 20
             while not ready():
                 if time.monotonic() >= deadline:
-                    raise RuntimeError("Закрой ВСЕ окна отдельного Chrome для скрипта, затем повтори запуск. Основной Chrome закрывать не нужно.")
+                    raise RuntimeError("Close all windows for the uploader's dedicated Chrome profile and try again.")
                 time.sleep(0.5)
         attached = playwright.chromium.connect_over_cdp(endpoint, timeout=20_000)
         if not attached.contexts:
-            raise RuntimeError("В Chrome не найден контекст браузера.")
+            raise RuntimeError("No Chrome browser context was found.")
         return attached.contexts[0], False
     return playwright.chromium.launch_persistent_context(
-        str(ROOT / ".session"), headless=False, locale="ru-RU",
+        str(ROOT / ".session"), headless=False, locale="en-US",
         viewport={"width": 1360, "height": 900},
     ), True
 
@@ -222,12 +222,12 @@ def replace_caption(page, editor, caption):
     # after it has handled the input and before the irreversible submit click.
     editor.evaluate('e => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
     if caption_normalized(editor.inner_text()) != expected:
-        raise RuntimeError('Описание в TikTok отличается от подготовленного. Публикация отменена.')
+        raise RuntimeError('The TikTok caption differs from the prepared caption. Posting was canceled.')
 
 
 def verify_upload_account(page, account):
     if not re.fullmatch(r'[a-zA-Z0-9_.]+',account):
-        raise RuntimeError('Некорректный ник в target_account')
+        raise RuntimeError('Invalid TikTok username in target_account')
     # Studio's creator-only content list proves ownership independently of the
     # public profile, which can render partially while its controls never load.
     try:
@@ -247,7 +247,7 @@ def verify_upload_account(page, account):
             return
     except Exception:
         pass
-    raise RuntimeError(f'Не подтверждён вход как @{account}: не видны свои публикации в Studio или кнопка редактирования профиля')
+    raise RuntimeError(f'Could not verify that you are signed in as @{account}. Studio posts and the profile edit button were unavailable.')
 
 
 def upload(page, path, caption, config, auto, db, digest, *, respect_factory_pause=False):
@@ -265,12 +265,12 @@ def upload(page, path, caption, config, auto, db, digest, *, respect_factory_pau
         # No guessed selectors for sensitive controls: calibrate on the actual account.
         needs_ai = ai_disclosure(path)
         if not auto_ready(selectors, needs_ai):
-            raise RuntimeError("Для --auto настрой selectors.post и success; для синтетических видео нужен ai_toggle.")
+            raise RuntimeError("For --auto, configure selectors.post and selectors.success. Synthetic videos also require selectors.ai_toggle.")
         if needs_ai:
             toggle = page.locator(selectors["ai_toggle"])
             toggle.set_checked(True, timeout=15_000)
             if not toggle.is_checked():
-                raise RuntimeError("Не удалось подтвердить отметку ИИ.")
+                raise RuntimeError("Could not verify the AI-generated content label.")
         post = page.locator(selectors["post"])
         post.wait_for(state="visible", timeout=180_000)
         # Dismiss only the two prompts observed on this account. Keep content
@@ -284,11 +284,11 @@ def upload(page, path, caption, config, auto, db, digest, *, respect_factory_pau
         # Success must be absent before submitting, otherwise it cannot confirm this post.
         success = page.locator(selectors["success"]).filter(has_text=caption.splitlines()[0]).first
         if success.is_visible():
-            raise RuntimeError("Индикатор успеха уже виден до публикации. Исправь selector success.")
+            raise RuntimeError("The success indicator appeared before posting. Check selectors.success.")
         if respect_factory_pause:
             from clip_factory import config as factory_config
             if not factory_config()['publishing_enabled']:
-                print('Пауза публикаций включена. Ролик остаётся в очереди.',flush=True)
+                print('Posting is paused. The clip remains in the queue.',flush=True)
                 return
         mark(db, digest, path, "uncertain")
         post.click(timeout=180_000)
@@ -299,18 +299,18 @@ def upload(page, path, caption, config, auto, db, digest, *, respect_factory_pau
             "file": path.name, "url": urllib.parse.urljoin(page.url, success.get_attribute("href")),
             "verified": "Matching caption in TikTok Studio content list", "published_at": time.time(),
         }, ensure_ascii=False, indent=2), encoding="utf-8")
-        print("Опубликовано:", path.name, flush=True)
+        print("Published:", path.name, flush=True)
     else:
         replace_caption(page,editor,caption)
         print("\n" + caption)
-        print("Проверь подпись и видимость, затем опубликуй в браузере.")
-        if ai_disclosure(path): print("Включи платформенную отметку ИИ для этого синтетического видео.")
+        print("Review the caption and visibility settings, then publish in the browser.")
+        if ai_disclosure(path): print("Enable the platform's AI-generated content label for this synthetic video.")
         mark(db, digest, path, "uncertain")
-        answer = input("После успешной публикации напиши ГОТОВО (иначе запись останется uncertain): ")
-        if answer.strip().upper() == "ГОТОВО":
+        answer = input("Type DONE after the post is published. Until then, its status remains uncertain: ")
+        if answer.strip().upper() in {"DONE", "ГОТОВО"}:
             mark(db, digest, path, "published")
         else:
-            raise RuntimeError("Статус uncertain. Проверь TikTok перед повторной отправкой.")
+            raise RuntimeError("Posting status is uncertain. Check TikTok before retrying.")
 
 
 def run(args, config):
@@ -318,39 +318,39 @@ def run(args, config):
     with single_instance(), connect() as db, sync_playwright() as playwright:
         if args.command != "login":
             if db.execute("SELECT 1 FROM jobs WHERE status='uncertain' LIMIT 1").fetchone():
-                raise RuntimeError("Есть неопределённая публикация. Проверь status перед новой отправкой.")
+                raise RuntimeError("A previous submission is unconfirmed. Check status before posting again.")
             if args.daily_limit and db.execute("SELECT COUNT(*) FROM jobs WHERE status='published' AND updated>=?",
                                               (moscow_midnight(),)).fetchone()[0] >= args.daily_limit:
-                print("Дневной лимит публикаций достигнут.")
+                print("Daily posting limit reached.")
                 return
             if args.auto and not config.get("target_account"):
-                raise RuntimeError("Для автопубликации явно укажи target_account.")
+                raise RuntimeError("Set target_account explicitly to enable automatic posting.")
             if args.auto and not auto_ready(config["selectors"], False):
-                raise RuntimeError("Кнопка публикации и подтверждение успеха ещё не настроены для аккаунта.")
+                raise RuntimeError("The post button and success indicator are not configured for this account.")
         context, owned = browser(playwright, config)
         try:
             page = context.new_page() if not owned else (context.pages[0] if context.pages else context.new_page())
             if args.command == "login":
                 page.goto("https://www.tiktok.com/login")
-                print("Входи непосредственно в TikTok: через QR-код (если доступен) или телефон/email/имя пользователя.")
-                print("Google может отклонять вход из управляемого браузера с сообщением о небезопасном приложении.")
-                print("Если это произошло, закрой окно Google и выбери другой доступный способ входа в TikTok.")
-                print("Enter нажимай только после успешного входа в нужный аккаунт TikTok.")
-                input("Войди в свой аккаунт вручную. После входа нажми Enter здесь: ")
+                print("Sign in on TikTok using a QR code, if available, or your phone, email, or username.")
+                print("Google may block sign-in from an automated browser.")
+                print("If that happens, close the Google sign-in window and choose another TikTok sign-in method.")
+                print("Press Enter once you are signed in to the intended TikTok account.")
+                input("Sign in to your account manually, then press Enter here: ")
                 return
             if args.auto and not config.get("target_account"):
-                raise RuntimeError("Для автопубликации явно укажи target_account.")
+                raise RuntimeError("Set target_account explicitly to enable automatic posting.")
             if args.auto and not auto_ready(config["selectors"], False):
-                raise RuntimeError("Сначала настройка кнопки публикации и подтверждения успеха. Подробнее в README.md.")
+                raise RuntimeError("Configure the post button and success indicator first. See README.md.")
             while True:
                 uncertain = db.execute("SELECT file FROM jobs WHERE status='uncertain'").fetchall()
                 if uncertain:
-                    raise RuntimeError("Проверь неопределённые публикации: " + ", ".join(row[0] for row in uncertain))
+                    raise RuntimeError("Check unconfirmed posts: " + ", ".join(row[0] for row in uncertain))
                 if args.daily_limit:
                     today = db.execute("SELECT COUNT(*) FROM jobs WHERE status='published' AND updated>=?",
                                        (moscow_midnight(),)).fetchone()[0]
                     if today >= args.daily_limit:
-                        print("Дневной лимит публикаций достигнут.", flush=True)
+                        print("Daily posting limit reached.", flush=True)
                         if args.once: return
                         time.sleep(30)
                         continue
@@ -387,7 +387,7 @@ def run(args, config):
                             return
                         break
                 if args.command == "review" or args.once:
-                    print("Нет готовых роликов или ещё не прошёл интервал публикации.")
+                    print("No clips are ready, or the posting interval has not elapsed.")
                     return
                 time.sleep(10)
         except Exception:
@@ -404,30 +404,30 @@ def run(args, config):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="TikTok: папка → подпись и хештеги → очередь загрузки")
+    parser = argparse.ArgumentParser(description="Queue local videos for TikTok with captions and hashtags")
     parser.add_argument("command", choices=["chrome-login", "login", "preview", "review", "watch", "status", "resolve"])
-    parser.add_argument("--auto", action="store_true", help="Автоматическое нажатие публикации после настройки селекторов")
-    parser.add_argument("--once", action="store_true", help="Одна попытка обработки очереди без ожидания")
+    parser.add_argument("--auto", action="store_true", help="Publish automatically after configuring selectors")
+    parser.add_argument("--once", action="store_true", help="Check the queue once without waiting")
     parser.add_argument("--respect-factory-pause", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--daily-limit", type=int, default=0, help="Лимит публикаций в день по Москве; 0 — без лимита")
-    parser.add_argument("--factory-only", action="store_true", help="Обрабатывать только нарезки фабрики")
-    parser.add_argument("--live-only", action="store_true", help="Только свежие нарезки прямых эфиров")
+    parser.add_argument("--daily-limit", type=int, default=0, help="Daily posting limit in Moscow time (0 means unlimited)")
+    parser.add_argument("--factory-only", action="store_true", help="Process only clips created by the factory")
+    parser.add_argument("--live-only", action="store_true", help="Process only recent live stream clips")
     parser.add_argument("--max-age-hours", type=float, default=24)
     parser.add_argument("--archive-max-age-hours", type=float, default=0,
-                        help="Разрешить также проверенные нарезки архивов не старше указанного числа часов")
-    parser.add_argument("--hash", help="SHA256 из status для resolve")
-    parser.add_argument("--result", choices=["published", "retry"], help="Результат ручной проверки TikTok")
+                        help="Also allow verified archive clips up to this age in hours")
+    parser.add_argument("--hash", help="SHA-256 from the status command, used by resolve")
+    parser.add_argument("--result", choices=["published", "retry"], help="Outcome of manually checking TikTok")
     args = parser.parse_args()
     if args.daily_limit < 0: parser.error("--daily-limit >= 0")
     config = json.loads(config_path().read_text(encoding="utf-8-sig"))
     if config["interval_minutes"] < 1 or config["settle_seconds"] < 1 or not 1 <= config["max_hashtags"] <= 10:
-        parser.error("Проверь interval_minutes, settle_seconds и max_hashtags в config.json")
+        parser.error("Check interval_minutes, settle_seconds, and max_hashtags in the uploader config")
     VIDEOS.mkdir(exist_ok=True)
     if args.command == "chrome-login":
         launch_chrome()
-        print("Открыт обычный Chrome с отдельным профилем для скрипта, без управления автоматизацией.")
-        print("Войди в TikTok вручную. После входа закрой все окна ЭТОГО отдельного Chrome.")
-        print("Затем запусти 3_review.bat. Основной Chrome закрывать не нужно.")
+        print("Chrome opened with a dedicated profile for manual sign-in.")
+        print("Sign in to TikTok manually, then close all windows for this dedicated profile.")
+        print("Then run 3_review.bat. Your regular Chrome windows can stay open.")
     elif args.command == "preview":
         for path in sorted(VIDEOS.iterdir()):
             if path.suffix.lower() in {".mp4", ".mov", ".webm"}:
@@ -438,7 +438,7 @@ def main():
                 print(*row, sep=" | ")
     elif args.command == "resolve":
         if not args.hash or not args.result:
-            parser.error("resolve требует --hash и --result published|retry")
+            parser.error("resolve requires --hash and --result published|retry")
         with single_instance(), connect() as db:
             if args.result == "retry":
                 db.execute("DELETE FROM jobs WHERE hash=? AND status='uncertain'", (args.hash,))
@@ -454,7 +454,7 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("\nОстановлено.")
+        print("\nStopped.")
     except Exception as error:
-        print(f"Стоп: {error}")
+        print(f"Stopped: {error}")
         raise SystemExit(1)

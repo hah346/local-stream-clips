@@ -22,7 +22,7 @@ class QueueTests(unittest.TestCase):
         self.assertIn("Робот гуляет", caption)
         self.assertNotIn("котики", caption)
         self.assertEqual(caption.count("#роботы"), 1)
-        self.assertIn("Создано с помощью ИИ.", caption)
+        self.assertIn("Created using AI.", caption)
         self.assertLessEqual(caption.count("#"), 6)
 
     def test_rename_does_not_change_identity(self):
@@ -36,7 +36,7 @@ class QueueTests(unittest.TestCase):
         self.path.with_suffix(".json").write_text(json.dumps({"factory": True, "ai_generated": False,
              "caption": "Стример удивился\nYT: examplechannel", "hashtags": ["ведущий", "стример", "ведущий"]}), encoding="utf-8")
         caption = metadata(self.path, self.config)
-        self.assertNotIn("Создано с помощью ИИ", caption)
+        self.assertNotIn("Created using AI", caption)
         self.assertNotIn("космос", caption)
         self.assertEqual(caption.count("#ведущий"), 1)
         self.assertFalse(ai_disclosure(self.path))

@@ -18,7 +18,7 @@ def archive_inputs(info, start, height):
     audio = [f for f in formats if f.get('vcodec') == 'none' and f.get('acodec') not in (None,'none')]
     videos = [f for f in videos if f.get('acodec') not in (None,'none') or audio]
     if not videos:
-        raise RuntimeError('Нет доступного видео и звука для архивной записи')
+        raise RuntimeError('No video or audio is available for this recording')
     video = max(videos,key=lambda f:(f['height'],f.get('acodec') not in (None,'none'),f.get('tbr') or 0))
     inputs = ['-ss',start,'-i',video['url']]
     if video.get('acodec') not in (None,'none'):
@@ -37,7 +37,7 @@ def prepare_archive(root, cfg):
         try:
             listing = extract(source,flat=True,count=5).get('entries', [])
         except RuntimeError as error:
-            LOG.info('Архив пока недоступен: %s',error)
+            LOG.info('Recording unavailable: %s',error)
             continue
         for entry in listing:
             if not entry or not entry.get('url') or not entry.get('duration'):
@@ -81,20 +81,20 @@ def prepare_archive(root, cfg):
                         '-c:a','aac','-movflags','+faststart',temp],timeout=180)
                 actual = float(probe(temp)['format']['duration'])
                 if actual < duration - 2:
-                    raise RuntimeError('Запись скачалась не полностью')
+                    raise RuntimeError('Recording download is incomplete')
                 temp.replace(dest)
                 write_json(ready,{'status':'pending','video':str(dest),'origin':'archive',
-                    'source':{'name':'Архив Twitch' if 'twitch.tv' in url else 'Архив YouTube','url':url},
+                    'source':{'name':'Twitch archive' if 'twitch.tv' in url else 'YouTube archive','url':url},
                     'stream_title':title,'stream_id':str(info['id']),'captured_at':time.time(),
                     'archive_timestamp':when+start,'archive_offset':start,'duration':actual,'attempts':0})
             test = read_json(ready)
             cursors[url] = {'cursor':start+duration,'checked':time.time()}
             write_json(state,cursors)
             if test.get('status')=='pending':
-                LOG.info('Подготовлен архивный блок: %s, с %.0f сек.',title,start)
+                LOG.info('Prepared archive segment: %s, starting at %.0f seconds',title,start)
                 return ready
         except (RuntimeError,ValueError,OSError) as error:
-            LOG.info('Архивный блок отложен: %s',error)
+            LOG.info('Archive segment deferred: %s',error)
             cursors[url] = {**progress,'retry_after':time.time()+900,'checked':time.time()}
             write_json(state,cursors)
     return None

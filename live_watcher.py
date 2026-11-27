@@ -50,14 +50,14 @@ def probe_live(source):
         if not info or not info.get("is_live"):
             return {"status": "offline", "info": None}
         if not info.get("formats"):
-            return {"status": "unavailable", "error": "Эфир обнаружен, но поток недоступен", "info": None}
+            return {"status": "unavailable", "error": "The channel is live, but the stream is unavailable", "info": None}
         return {"status": "live", "info": info}
     except DownloadError as error:
         inner = error.exc_info[1] if getattr(error, "exc_info", None) else None
         if isinstance(inner, UserNotLive): return {"status": "offline", "info": None}
-        return {"status": "unavailable", "info": None, "error": "Не удалось проверить площадку; повторим позже"}
+        return {"status": "unavailable", "info": None, "error": "Could not check the platform. Retrying later"}
     except Exception:
-        return {"status": "unavailable", "info": None, "error": "Сетевая ошибка проверки"}
+        return {"status": "unavailable", "info": None, "error": "Network error while checking the stream"}
 
 
 def stream_key(source, info):
@@ -76,7 +76,7 @@ def update_status(source, **values):
 
 def capture_block(source, info, cfg, *, seconds=None):
     if shutil.disk_usage(ROOT).free < cfg["min_free_gb"]*1024**3:
-        raise RuntimeError("Мало места для записи эфира. Автоматического удаления файлов нет")
+        raise RuntimeError("Insufficient disk space to record the stream")
     duration = seconds or cfg["live_segment_seconds"]
     folder = LIVE/stream_key(source, info)
     folder.mkdir(parents=True, exist_ok=True)
@@ -106,18 +106,18 @@ def capture_block(source, info, cfg, *, seconds=None):
     err = error_file.read_text(encoding="utf-8", errors="replace")
     error_file.write_text(re.sub(r"https?://\S+", "[media-url]", err), encoding="utf-8")
     if not transport.exists() or transport.stat().st_size < 100_000:
-        raise RuntimeError("Не получены данные текущего эфира")
+        raise RuntimeError("Current stream metadata is unavailable")
     ffmpeg(["-i", transport, "-c", "copy", "-movflags", "+faststart", video], timeout=120)
     details = probe(video)
     actual = float(details["format"]["duration"])
-    if actual < 12: raise RuntimeError("Слишком короткий фрагмент эфира")
+    if actual < 12: raise RuntimeError("The stream segment is too short")
     transport.unlink()  # Our own temporary TS; the verified MP4 remains.
     ready = folder/(chunk_id+".ready.json")
     write_json(ready, {"status": "pending", "video": str(video), "source": source,
                       "stream_id": str(info["id"]), "stream_title": info.get("title"),
                       "captured_at": started, "created_at": utc_now(), "duration": actual,
                       "stream_started_at": info.get("timestamp"), "attempts": 0})
-    LOG.info("Записан %s: %.1f с, готов к локальному отбору", source["name"], actual)
+    LOG.info("Recorded %s: %.1f seconds, ready for local analysis", source["name"], actual)
     return ready
 
 
@@ -129,13 +129,13 @@ def watch_source(source):
         info = state.get("info")
         if state["status"] != "live":
             if previous_id and state["status"] == "offline":
-                LOG.info("Эфир завершён: %s", source["name"])
+                LOG.info("Stream ended: %s", source["name"])
                 previous_id = None
             update_status(source, status=state["status"], error=state.get("error"), stream_id=None, title=None)
             STOP.wait(cfg["live_poll_seconds"])
             continue
         if previous_id != str(info["id"]):
-            LOG.info("НАЧАЛСЯ/ОБНАРУЖЕН ЭФИР %s: %s", source["name"], info.get("title"))
+            LOG.info("Live stream detected on %s: %s", source["name"], info.get("title"))
             previous_id = str(info["id"])
         mirror = source.get("mirror_of")
         with STATE_LOCK:
@@ -148,7 +148,7 @@ def watch_source(source):
         try:
             capture_block(source, info, cfg)
         except Exception as error:
-            LOG.warning("Запись %s отложена: %s", source["name"], error)
+            LOG.warning("Recording on %s deferred: %s", source["name"], error)
             STOP.wait(min(60, cfg["live_poll_seconds"]))
 
 
@@ -190,9 +190,9 @@ def process_block(path, cfg):
     if time.time()-source_time > age_limit*3600:
         data["status"]="expired"; write_json(path,data); return []
     if slot_context(data.get('stream_title', '')):
-        data.update(status='needs_review', review_issue='Название эфира указывает на казино или слоты')
+        data.update(status='needs_review', review_issue='The stream title indicates casino or slot content')
         write_json(path,data)
-        LOG.info('Блок %s оставлен вне автопубликации: название эфира указывает на слоты', data['source']['name'])
+        LOG.info('Segment from %s excluded from automatic posting because the stream title indicates slot content', data['source']['name'])
         return []
     data["status"]="processing"; data["attempts"]+=1; write_json(path,data)
     video = Path(data["video"])
@@ -229,7 +229,7 @@ def process_block(path, cfg):
             for pick in picks:
                 if pick not in suitable:pick['meme_id']=None
         elif picks and not suitable:
-            data["status"]="needs_review";data["review_issue"]="Нет подходящей мем-вставки";write_json(path,data)
+            data["status"]="needs_review";data["review_issue"]="No suitable meme insert";write_json(path,data)
             return []
         else:picks=suitable
     details = probe(video)
@@ -245,13 +245,13 @@ def process_block(path, cfg):
     render_cfg = {**cfg, **data["source"].get("render",{})}
     outputs = []
     for clip in picks[:cfg["live_clips_per_segment"]]:
-        if active_games(cfg): raise DeferredWork("Монтаж отложен: запущена игра")
+        if active_games(cfg): raise DeferredWork("Editing deferred because a game is running")
         if clip["end"] > data["duration"]: clip["end"] = data["duration"]
         outputs.append(render_clip(info, clip, render_cfg, path.parent/"renders"))
     enqueue(outputs)
     data["status"]="done"; data["outputs"]=[str(p) for p in outputs]; data["finished_at"]=utc_now()
     write_json(path,data)
-    LOG.info("Свежий блок %s обработан; роликов: %d", data["source"]["name"],len(outputs))
+    LOG.info("Processed a live segment from %s and created %d clips", data["source"]["name"],len(outputs))
     return outputs
 
 
@@ -261,10 +261,10 @@ def read_ready_block(path):
         if (not isinstance(data, dict) or not isinstance(data.get('status'), str)
                 or not isinstance(data.get('captured_at'), (int, float))
                 or not math.isfinite(data['captured_at'])):
-            raise ValueError('неполные данные блока')
+            raise ValueError('incomplete segment metadata')
     except (OSError, ValueError) as error:
         if path not in WARNED_BLOCKS:
-            LOG.warning('Пропущен нечитаемый файл блока %s: %s', path, error)
+            LOG.warning('Skipped unreadable segment file %s: %s', path, error)
             WARNED_BLOCKS.add(path)
         return None
     WARNED_BLOCKS.discard(path)
@@ -288,7 +288,7 @@ def clean_live_cache(cfg):
         for suffix in (".mp4",".wav",".recording.ts",".capture.log"):
             target=(folder/(stem+suffix)).resolve()
             if target.parent!=folder or not target.is_relative_to(LIVE.resolve()):
-                raise RuntimeError("Небезопасный путь служебной очистки")
+                raise RuntimeError("Unsafe path for cache cleanup")
             if target.exists():target.unlink()
         data["status"]="expired";data["raw_video_removed_at"]=utc_now();write_json(ready,data)
     for target in LIVE.glob("*/renders/*"):
@@ -304,7 +304,7 @@ def watcher_lock():
         if not handle.tell():handle.write(b"1");handle.flush()
         handle.seek(0)
         try:msvcrt.locking(handle.fileno(),msvcrt.LK_NBLCK,1)
-        except OSError:raise RuntimeError("Наблюдение за эфирами уже запущено") from None
+        except OSError:raise RuntimeError("The live watcher is already running") from None
         try:yield
         finally:handle.seek(0);msvcrt.locking(handle.fileno(),msvcrt.LK_UNLCK,1)
 
@@ -312,7 +312,7 @@ def watcher_lock():
 def run_watch():
     cfg = config()
     if not cfg["live_sources"]:
-        raise RuntimeError("Добавь хотя бы один источник в live_sources в factory.local.json.")
+        raise RuntimeError("Add at least one source to live_sources in factory.local.json.")
     with watcher_lock(), ThreadPoolExecutor(max_workers=len(cfg["live_sources"])) as pool:
         for p, d in ready_blocks():
             if d.get("status")=="processing":d["status"]="pending";write_json(p,d)
@@ -331,7 +331,7 @@ def run_watch():
                 if any(f.done() for f in futures):
                     for f in futures:
                         if f.done(): f.result()
-                    raise RuntimeError("Один из наблюдателей остановился")
+                    raise RuntimeError("A stream watcher stopped")
                 if active_games(cfg):STOP.wait(20);continue
                 ready=[]
                 archives=[]
@@ -348,7 +348,7 @@ def run_watch():
                         subprocess.run([sys.executable,str(Path(__file__).resolve()),'archive'],
                             cwd=ROOT,creationflags=NO_WINDOW,timeout=270,check=True)
                     except (subprocess.SubprocessError,OSError) as error:
-                        LOG.warning('Подготовка блока из архива отложена: %s',error)
+                        LOG.warning('Archive preparation deferred: %s',error)
                     for p, d in ready_blocks('archive_*/*.ready.json'):
                         if d.get('status')=='pending':
                             archives.append((d['captured_at'],p))
@@ -360,26 +360,26 @@ def run_watch():
                         # The child owns its model guard, so killing it also stops Qwen.
                         result=subprocess.run([sys.executable,str(Path(__file__).resolve()),'process','--block',str(path)],
                             cwd=ROOT,creationflags=NO_WINDOW,timeout=cfg.get('live_block_timeout_seconds',1200))
-                        if result.returncode:raise RuntimeError('Обработчик блока завершился с ошибкой; смотри live_watcher.log')
+                        if result.returncode:raise RuntimeError('The segment worker failed. See live_watcher.log')
                         live_since_archive=0 if use_archive else live_since_archive+1
                     except Exception as error:
                         d=read_ready_block(path)
                         if d is not None:
                             d["status"]="needs_review" if d.get('attempts',0)>=3 else "pending"
                             d["last_error"]=str(error)[:500];write_json(path,d)
-                        LOG.warning("Обработка блока отложена: %s",error)
+                        LOG.warning("Segment processing deferred: %s",error)
                         STOP.wait(30)
                 if cfg["publishing_enabled"] and time.time()-last_publish>120:
                     last_publish=time.time()
                     try:publish_queue(cfg)
-                    except Exception as error:LOG.warning("Публикация отложена: %s",error)
+                    except Exception as error:LOG.warning("Posting deferred: %s",error)
                 STOP.wait(5)
         finally:
             STOP.set()
 
 
 def main():
-    parser=argparse.ArgumentParser(description="Свежие нарезки с прямых эфиров")
+    parser=argparse.ArgumentParser(description="Create highlights from live streams")
     parser.add_argument("command",choices=["watch","check","status","process","archive"])
     parser.add_argument("--block",type=Path)
     args=parser.parse_args()
@@ -395,7 +395,7 @@ def main():
             info=result.get("info")or{}
             print(source["name"],result["status"],info.get("title",''))
     elif args.command=="process":
-        if not args.block:parser.error("Нужен --block")
+        if not args.block:parser.error("--block is required")
         with factory_lock():process_block(args.block,cfg)
     elif args.command=='archive':
         from archive_source import prepare_archive
@@ -410,11 +410,11 @@ def main():
         counts={}
         for _, data in ready_blocks():
             s=data["status"];counts[s]=counts.get(s,0)+1
-        print("Блоки:",counts)
+        print("Segments:",counts)
 
 
 if __name__=="__main__":
     if hasattr(sys.stdout,"reconfigure"):sys.stdout.reconfigure(encoding="utf-8")
     try:main()
     except KeyboardInterrupt:STOP.set()
-    except Exception as error:LOG.error("Остановка: %s",error);sys.exit(1)
+    except Exception as error:LOG.error("Stopped: %s",error);sys.exit(1)

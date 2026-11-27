@@ -44,7 +44,7 @@ def watch(channel, folder, stop):
                         packet = conn.recv(16384)
                     except TimeoutError:
                         if time.monotonic()-last_receive > 360:
-                            raise ConnectionError('Чат перестал отвечать')
+                            raise ConnectionError('Twitch chat stopped responding')
                         continue
                     if not packet:
                         break
@@ -61,7 +61,7 @@ def watch(channel, folder, stop):
                             with (folder/f'{hour}.jsonl').open('a', encoding='utf-8') as out:
                                 out.write(json.dumps(message, ensure_ascii=False)+'\n')
                             if not logged:
-                                LOG.info('Twitch: получены сообщения публичного чата #%s', channel)
+                                LOG.info('Twitch: received public chat messages from #%s', channel)
                                 logged = True
                             if hour != active_hour:
                                 active_hour = hour
@@ -69,7 +69,7 @@ def watch(channel, folder, stop):
                                     if old.stem.isdigit() and int(old.stem) < hour-24:
                                         old.unlink(missing_ok=True)
         except OSError as error:
-            LOG.warning('Twitch чат #%s: %s', channel, error)
+            LOG.warning('Twitch chat #%s: %s', channel, error)
         stop.wait(10)
 
 

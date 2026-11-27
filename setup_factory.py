@@ -18,7 +18,7 @@ QWEN_SHA = "3e4cb14174460404e7a233e531675303b2fbf7749c02f91864fe311ab6344e4f"
 def download_parallel(url, target, size, sha, workers=8):
     target.parent.mkdir(parents=True,exist_ok=True)
     if target.exists() and digest(target)==sha:return
-    print('Скачивание модели:',target.name,flush=True)
+    print('Downloading model:',target.name,flush=True)
     def part(i):
         a,b=size*i//workers,size*(i+1)//workers-1
         dest=target.with_name(target.name+f'.{i}.part')
@@ -28,9 +28,9 @@ def download_parallel(url, target, size, sha, workers=8):
                 req=urllib.request.Request(url+f'?part={i}',headers={'Range':f'bytes={a}-{b}'})
                 with urllib.request.urlopen(req,timeout=60) as response,dest.open('wb') as out:
                     if response.status!=206 or not response.headers.get('Content-Range','').startswith(f'bytes {a}-{b}/'):
-                        raise RuntimeError('Сервер не поддерживает точные блоки модели')
+                        raise RuntimeError('The server did not return the requested byte range')
                     while data:=response.read(2*1024*1024):out.write(data)
-                if dest.stat().st_size!=b-a+1:raise RuntimeError('Неполный блок модели')
+                if dest.stat().st_size!=b-a+1:raise RuntimeError('Incomplete model download')
                 return dest
             except Exception:
                 if attempt==2:raise
@@ -40,10 +40,10 @@ def download_parallel(url, target, size, sha, workers=8):
         for p in parts:
             with p.open('rb') as source:
                 while data:=source.read(2*1024*1024):out.write(data)
-    if digest(tmp)!=sha:raise RuntimeError('Не совпала SHA256: '+target.name)
+    if digest(tmp)!=sha:raise RuntimeError('SHA-256 mismatch: '+target.name)
     tmp.replace(target)
     for p in parts:p.unlink()
-    print('Модель проверена:',target.name,flush=True)
+    print('Model verified:',target.name,flush=True)
 
 
 def install_quality_models():
@@ -62,10 +62,10 @@ def download(url, path, sha=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() and (not sha or digest(path) == sha): return
     temp = path.with_suffix(path.suffix + ".part")
-    print("Скачивание:", path.name, flush=True)
+    print("Downloading:", path.name, flush=True)
     with urllib.request.urlopen(url, timeout=90) as response, temp.open("wb") as dest:
         while data := response.read(2*1024*1024): dest.write(data)
-    if sha and digest(temp) != sha: raise RuntimeError("Не совпала SHA256: " + path.name)
+    if sha and digest(temp) != sha: raise RuntimeError("SHA-256 mismatch: " + path.name)
     temp.replace(path)
 
 
@@ -89,9 +89,9 @@ def download_small():
             request = urllib.request.Request(url+f"?part={i}", headers={"Range": f"bytes={a}-{b}"})
             with urllib.request.urlopen(request, timeout=90) as response, dest.open("wb") as out:
                 if response.status != 206 or not response.headers.get("Content-Range", "").startswith(f"bytes {a}-{b}/"):
-                    raise RuntimeError("Зеркало не поддерживает точное скачивание блоками")
+                    raise RuntimeError("The mirror did not return the requested byte range")
                 while data := response.read(1024*1024): out.write(data)
-            if dest.stat().st_size != b-a+1: raise RuntimeError("Неполный блок модели")
+            if dest.stat().st_size != b-a+1: raise RuntimeError("Incomplete model download")
             return dest
         with ThreadPoolExecutor(max_workers=workers) as pool: parts = list(pool.map(part, range(workers)))
         tmp = folder/"model.parallel.tmp"
@@ -99,7 +99,7 @@ def download_small():
             for p in parts:
                 with p.open("rb") as source:
                     while data := source.read(2*1024*1024): out.write(data)
-        if digest(tmp) != expected: raise RuntimeError("Не совпал хеш модели Whisper small")
+        if digest(tmp) != expected: raise RuntimeError("Whisper small checksum mismatch")
         tmp.replace(target)
     for name in ("config.json", "tokenizer.json", "vocabulary.txt"):
         dest = folder/name
@@ -119,7 +119,7 @@ def main():
     if not (folder/"llama-server.exe").exists():
         with zipfile.ZipFile(archive) as z:
             if any(not (folder/name).resolve().is_relative_to(folder.resolve()) for name in z.namelist()):
-                raise RuntimeError("Некорректные пути в архиве")
+                raise RuntimeError("Unsafe paths in the ZIP archive")
             z.extractall(folder)
     template = ROOT/"models/qwen3_chat_template.jinja"
     if not template.exists():
@@ -130,7 +130,7 @@ def main():
     from faster_whisper import WhisperModel
     WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=6)
     download_small()
-    print("Локальная модель и распознавание речи готовы.")
+    print("The local model and speech recognition are ready.")
 
 
 if __name__ == "__main__":
