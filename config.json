@@ -1,0 +1,21 @@
+{
+  "browser_mode": "playwright",
+  "chrome_profile": ".factory-session",
+  "target_account": "",
+  "interval_minutes": 120,
+  "settle_seconds": 60,
+  "require_live_vision": true,
+  "min_stream_render_version": 7,
+  "hashtags": [
+    "нарезки"
+  ],
+  "max_hashtags": 6,
+  "upload_url": "https://www.tiktok.com/tiktokstudio/upload",
+  "selectors": {
+    "file": "input[type=file]",
+    "caption": "[contenteditable=true]",
+    "ai_toggle": "",
+    "post": "",
+    "success": ""
+  }
+}
