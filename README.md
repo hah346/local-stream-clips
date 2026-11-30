@@ -2,6 +2,22 @@
 
 Local Windows toolkit for turning live streams and recordings into vertical highlights. It transcribes speech, selects moments, adds subtitles, and saves finished clips. Twitch chat can help identify moments worth clipping. AI inference runs locally. The bundled speech-recognition settings target Russian audio. Clip titles and descriptions are requested in English, and subtitles preserve the original speech.
 
+## Desktop Studio
+
+Studio adds a Windows interface for processing local video, stream URLs and recordings. Choose speech clips, visual highlights, or both. You can review the results, edit captions, choose a layout and encoder, and set a posting schedule. The **Локалка** tab controls the original Windows watcher alongside the new Studio workflow.
+
+Studio builds on [gmaker/tiktok-video-publisher](https://github.com/gmaker/tiktok-video-publisher). This repository includes the integration patch. The preparation script checks out the exact upstream revision it was tested against and applies the patch locally.
+
+From a Git checkout or extracted ZIP of this repository, open PowerShell in the project folder and run:
+
+```powershell
+.\Prepare-Studio.ps1
+```
+
+Open the generated `studio` folder, run `install.bat` once, and then use `run.bat` to launch Studio. The setup downloads the required AI models. Studio supports CUDA or CPU for inference and NVENC when FFmpeg can use it. Use the **Настройки** tab to choose your device and encoder. The integrated Windows interface uses Russian labels.
+
+To use the original watcher from the **Локалка** tab, keep the generated `studio` folder directly inside this repository. Register the original scheduled task using `install_live_task.ps1` after configuring your sources. Studio keeps its own browser session and clip queue. Automatic TikTok posting is off by default in both workflows.
+
 ## Installation
 
 You need Windows, Python 3.12 or newer, FFmpeg and FFprobe on your PATH, and disk space for models and recordings.

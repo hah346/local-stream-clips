@@ -28,3 +28,6 @@ panel_assets/
 memes/
 gmail-helper/
 editorial_reference.json
+
+# Prepared dependency checkout
+/studio/
